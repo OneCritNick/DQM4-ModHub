@@ -1,43 +1,39 @@
 # Mod Hub 1.1.0
 
-One in-game settings menu for every supporting mod of **DRAGON QUEST MONSTERS: The Withered World (demo, PC)**:
-Graphics Settings Suite, Gameplay Tweaks, Randomizer, and whatever comes next. One key, one window, a searchable list
-of the installed mods. The mods need it: install Mod Hub plus the mods you want.
+One in-game settings menu for every supporting mod of **DRAGON QUEST MONSTERS: The Withered World (PC)**:
 
 Requires **UE4SS v4.0.0**. Please play offline while using mods.
 
-## For players
+## Installation:
 
+1. Go to the [latest release](https://github.com/OneCritNick/DQM4-ModHub/releases/latest) and download either the normal version or the one without the UE4SS plugin loader.
+2. Open your game directory, by right clicking the game in your Steam library and clicking "Manage" -> "Browse local files"
+3. Simply drag and drop the folder from the .ZIP directly in your game directory, do not drag it into any of the folders themselves. 
+
+<img width="698" height="177" alt="image" src="https://github.com/user-attachments/assets/3e71fedf-dd27-497b-863a-95a87c718b03" />
+
+4. All done! If you choose the "mod-only" release package, continue to step 5 and 6.
+5. Go and [download UE4SS_v4.0.0.zip](https://github.com/UE4SS-RE/RE-UE4SS/releases/tag/v4.0.0).
+6. Drag the ue4ss folder from the ZIP in your game installtion folder "\DRAGON QUEST MONSTERS 4\DragonQuestMonsters4\Binaries\Win64" folder to fill the existing one. The ue4ss folder should already exist because of the Mod Hub, but it will be missing the actual UE4SS plugin loader that you are now installing.
+
+## For players
+Keyboard and mouse:
 | Key | Action |
 |---|---|
 | F4 | Open / close the menu (changeable: **Mod Hub settings** at the bottom of the mod list) |
 | Escape | Leave a text field (first press), close the menu |
-| R1 + L3 | Controller: hold R1 (right bumper) and click the left stick: open / close the menu (can be switched off) |
-| D-pad up / down | Controller: move through the mod list, or through the open mod's settings (the analog stick does nothing) |
-| A | Controller: in the list, open the mod's settings (cursor on **Mod active**); in the settings, tick / press |
-| D-pad left / right | Controller: change the value, pick a button (Save as), switch the tab |
-| B | Controller: from the settings back to the mod list; in the list, close the menu |
-| LB / RB | Controller: previous / next tab of the mod |
 
-* Left: the installed mods (type in the search box to filter by name or description). Click one to see its options.
-* Right: the mod's page. **Mod active** switches the whole mod off (your settings are kept), **Preset** steps through
-  ready-made setups, **Save as** Custom 1 / 2 / 3 keeps your own. Then the mod's tabs and options: sliders, `<` / `>`
-  (held: repeats), value fields you can type into, checkboxes. Changes apply right away and are saved automatically.
-* **Reset to game values** (bottom left) asks first: **Reset** or **Cancel** (Escape / B = Cancel). Custom slots stay.
-* Point at an option: the panel at the bottom explains it. An option that has no effect right now shows why.
-* The menu can't be opened during a battle (the battle owns the input) and closes when a battle starts.
-* **Menu size** (Mod Hub settings): how big the window is drawn; it never gets bigger than the screen.
-* **Controller** (also the Steam Deck): a cursor (yellow row, blue button) shows where you are, its help shows at the
-  bottom. The settings go top to bottom: Mod active, Preset, Save as, the tab row, the tab's options, Reset to game
-  values. Held D-pad repeats (left / right on a value speeds up). Text fields (search, typed values, seed) aren't
-  reached: left / right change the same values, the seed has **New seed**. The controller part comes from the small
-  `dlls/main.dll` (XInput: Xbox pads, Steam Input, Steam Deck). Without it (or with a PlayStation pad without Steam
-  Input) only R1 + L3 opens the menu, the menu then falls back to the game's own focus navigation (stick / D-pad, A)
-  and the **Close** button.
-* Settings are stored in `ue4ss/Mods/ModHub/settings/<Mod>.lua` (one file per mod; keep the folder when updating).
+Controller
+| Key | Action |
+|---|---|
+| R1 + L3 | open / close the menu |
+| D-pad up / down | move through the mod list, or through the open mod's settings |
+| A | open mod's settings; confirms seletions |
+| D-pad left / right | change values, switches tabs |
+| B | return to modlist, close the menu |
+| LB / RB | previous / next tab of the mod |
 
-Install: copy the `ModHub` folder (with `Scripts/` and `dlls/`) into `ue4ss/Mods/` and add `ModHub : 1` to
-`ue4ss/Mods/mods.txt`.
+
 
 ## For mod authors
 
@@ -102,15 +98,6 @@ loaded in an empty environment). Only from the game thread; one type per name. R
 | `MH.<id>.action` / `actionSeq` | hub | action button pressed |
 | `MH.<id>.beat` | mod | heartbeat every 30 frames ("no response" after 600 frames without) |
 
-## Development (J:\DragonQuestWitheredWorld\hub)
-
-| Path | |
-|---|---|
-| `mod/ModHub/Scripts/main.lua` | load, hub settings page (menu key, menu size), keybinds, tick |
-| `mod/ModHub/Scripts/mh/` | `model` (values, presets, validation), `format`, `store` (files, serialize), `sv` (protocol), `registry` (hub side), `ui` (UMG helpers), `menu` (the window, controller focus), `pad` (controller input), `battle` |
-| `cpp/ModHub/` | the pad reader `dlls/main.dll`: `MH_Pad()` = XInput buttons + left stick bits, only while the game window is in front (build: `gameplay/cpp/README.md`, target ModHub; research: `research/controller/README.md`) |
-| `mod/ModHub/Scripts/modhub/client.lua` | the client library the mods load |
-| `tools/simharness.py` | shared simulator harness: separate Lua runtimes over one fake shared-variable store, fake UMG / game |
 | `tools/sim_modhub.py` | hub simulator (test mods with every option kind; optionally the real mods) |
 | `deploy.sh` | `bash hub/deploy.sh [demo|full|local]`: luacheck + simulator (with all three mods) + DLL import check + install + mods.txt (the DLL only while the game is closed) |
 | `RELEASE_README.md`, `RELEASE_README_MODONLY.md` | install notes for the mod page (not in the zips; `tools/scripts/build_release.py`: Mod Hub is the only package with UE4SS) |
