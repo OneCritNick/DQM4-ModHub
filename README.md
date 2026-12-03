@@ -106,3 +106,4 @@ loaded in an empty environment). Only from the game thread; one type per name. A
 | `cpp/ModHub/` | source of `dlls/main.dll`: a small UE4SS C++ mod that reads the controller through XInput (`MH_Pad()`), so B / LB / RB work while the menu has the input. Built against [RE-UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) v4.0.0 like any UE4SS C++ mod |
 
 Not affiliated with Square Enix.
+The Mod Hub was coded using AI.
