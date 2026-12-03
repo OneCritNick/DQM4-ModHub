@@ -42,7 +42,7 @@ the menu, stores the settings and sends the values back. Minimal mod:
 
 ```lua
 for _, dir in ipairs({ "ue4ss/Mods/MyMod/Scripts/", "Mods/MyMod/Scripts/",
-    "ue4ss/Mods/ModHub/Scripts/", "Mods/ModHub/Scripts/" }) do   -- relative paths: see MODDING_GUIDE.md section 5
+    "ue4ss/Mods/ModHub/Scripts/", "Mods/ModHub/Scripts/" }) do   -- relative paths: Lua cannot open the full-width "４" in the game folder
     package.path = dir .. "?.lua;" .. package.path
 end
 local ok, hub = pcall(require, "modhub.client")
@@ -79,13 +79,13 @@ slider plus a typed field), `seed` (typed whole number + random button; `max`), 
 zero = "off", scale = 100 }`, `names = { value = "text" }`. Optional: `global = true` (not part of presets),
 `disabledBy = <id>` + `disabledIf` + `disabledText` (shown in place of the controls while that option has that value),
 `startupOnly = true` (the menu shows "Restart the game to apply!" after a change). Lua functions in the schema are
-left out when it is sent (a mod may keep its own helpers there). Details: `Scripts/mh/model.lua`.
+left out when it is sent (a mod may keep its own helpers there). Details: `mod/ModHub/Scripts/mh/model.lua`.
 
 ## How it works
 
 Protocol v1 over UE4SS shared variables (`ModRef:SetSharedVariable` / `GetSharedVariable`; tables travel as Lua text,
-loaded in an empty environment). Only from the game thread; one type per name. Research:
-`research/modhub/README.md` (round trip 1 frame, 20 KB strings fine).
+loaded in an empty environment). Only from the game thread; one type per name. A round trip takes
+1 frame; 20 KB strings are fine.
 
 | Variable | Writer | Content |
 |---|---|---|
@@ -98,7 +98,11 @@ loaded in an empty environment). Only from the game thread; one type per name. R
 | `MH.<id>.action` / `actionSeq` | hub | action button pressed |
 | `MH.<id>.beat` | mod | heartbeat every 30 frames ("no response" after 600 frames without) |
 
-| `tools/sim_modhub.py` | hub simulator (test mods with every option kind; optionally the real mods) |
-| `deploy.sh` | `bash hub/deploy.sh [demo|full|local]`: luacheck + simulator (with all three mods) + DLL import check + install + mods.txt (the DLL only while the game is closed) |
-| `RELEASE_README.md`, `RELEASE_README_MODONLY.md` | install notes for the mod page (not in the zips; `tools/scripts/build_release.py`: Mod Hub is the only package with UE4SS) |
-| `probe/` | the research probes (`bash hub/probe/install.sh [remove]`) |
+## Source
+
+| Path | |
+|---|---|
+| `mod/ModHub/` | the mod as installed in `ue4ss/Mods/ModHub/`: `Scripts/main.lua`, `Scripts/mh/` (menu, settings, protocol), `Scripts/modhub/client.lua` (the client library mods load) |
+| `cpp/ModHub/` | source of `dlls/main.dll`: a small UE4SS C++ mod that reads the controller through XInput (`MH_Pad()`), so B / LB / RB work while the menu has the input. Built against [RE-UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) v4.0.0 like any UE4SS C++ mod |
+
+Not affiliated with Square Enix.
