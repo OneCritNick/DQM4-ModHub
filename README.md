@@ -2,7 +2,7 @@
 
 One in-game settings menu for every supporting mod of **DRAGON QUEST MONSTERS: The Withered World (PC)**:
 
-Requires **UE4SS v4.0.0**. Please play offline while using mods.
+Requires **UE4SS v4.0.0**. Mod Hub mods get automatically disabled, when interacting with online content.
 
 ## Installation:
 
