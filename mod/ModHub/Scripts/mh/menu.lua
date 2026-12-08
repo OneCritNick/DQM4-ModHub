@@ -37,6 +37,7 @@ local valid, isTrue = U.valid, U.isTrue
 local M = {
     version = "",
     clock = os.clock,                              -- replaced by the simulator
+    timer = os.clock,                              -- notice times (seconds; the simulator ties it to frames)
     inBattle = function() return false end,        -- set by main.lua
     hub = nil,                                     -- the hub's own entry (settings page), set by main.lua
     onHubChanged = function() end,                 -- set by main.lua: save + apply the hub settings
@@ -84,7 +85,7 @@ local function addStepper(p, r, valueW, onMinus, onPlus)
     local minus, minusBox = U.button(p.group, "<", BTN_W, 32, onMinus)
     U.add(r, minusBox)
     local value = U.text("", 17, "value", true)
-    local vbox = U.sized(value.w, valueW, nil)
+    local vbox = U.sized(U.shrinkToFit(value.w), valueW, nil) -- long values (preset names) shrink to fit
     U.add(r, vbox)
     local plus, plusBox = U.button(p.group, ">", BTN_W, 32, onPlus)
     U.add(r, plusBox)
@@ -305,7 +306,12 @@ end
 
 local function refreshPage(p)
     local e, m = p.entry, p.entry.model
-    if e.status and e.status.text ~= "" then
+    if m and m.state.active and registry.pausedOnline(e) then
+        U.setVisible(p.status, true)
+        U.setText(p.status, "Paused: an online screen is open (" .. tostring(registry.online) ..
+            "). The game's own values are back until about 10 s after it closes.")
+        U.setColor(p.status, "warn")
+    elseif e.status and e.status.text ~= "" then
         U.setVisible(p.status, true)
         U.setText(p.status, e.status.text)
         U.setColor(p.status, e.status.level == "ok" and "ok" or (e.status.level == "warn" and "warn" or "hint"))
@@ -677,7 +683,7 @@ local function buildToast(pc)
     U.tree = saveTree
     w:AddToViewport(NOTICE_Z)
     pcall(function() w:SetVisibility(U.HIT_TEST_INVISIBLE) end) -- never takes the mouse
-    return { widget = w, text = t, frames = 0 }
+    return { widget = w, text = t, hideAt = nil }
 end
 
 function M.notice(msg, seconds)
@@ -694,13 +700,13 @@ function M.notice(msg, seconds)
     end
     U.setText(toast.text, msg)
     pcall(function() toast.widget:SetVisibility(U.HIT_TEST_INVISIBLE) end)
-    toast.frames = math.floor((seconds or 3) * 60)
+    toast.hideAt = M.timer() + (seconds or 3) -- seconds, not frames (the game may run at 140 fps)
 end
 
 function M.tickNotice()
-    if not toast or toast.frames <= 0 then return end
-    toast.frames = toast.frames - 1
-    if toast.frames == 0 and valid(toast.widget) then pcall(function() toast.widget:SetVisibility(U.COLLAPSED) end) end
+    if not toast or not toast.hideAt or M.timer() < toast.hideAt then return end
+    toast.hideAt = nil
+    if valid(toast.widget) then pcall(function() toast.widget:SetVisibility(U.COLLAPSED) end) end
 end
 
 -- ---------------------------------------------------------------- open / close / input

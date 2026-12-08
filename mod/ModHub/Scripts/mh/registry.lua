@@ -14,6 +14,8 @@ local M = {
     log = function(f, ...) print(string.format("[ModHub] " .. f .. "\n", ...)) end,
 }
 
+M.online = nil -- the online guard's reason (a widget class) while an online screen is open (mh/online.lua)
+
 M.STALE_FRAMES = 600 -- no heartbeat for this long: "not responding"
 
 local HEADER = "-- Mod Hub settings of one mod, written by the in-game menu.\n" ..
@@ -41,11 +43,25 @@ function M.save(e)
     end
 end
 
+M.pauseAll = true -- hub option online.visual: the guard pauses onlineSafe (visual only) mods too
+
+-- does the online guard pause this mod? (onlineSafe mods only while online.visual is off)
+local function guarded(e)
+    return e.schema ~= nil and (M.pauseAll or e.schema.onlineSafe ~= true)
+end
+
+-- paused by the online guard? (the mod's own Mod active switch is kept as the player set it)
+function M.pausedOnline(e)
+    return M.online ~= nil and guarded(e)
+end
+
 -- sends the values to the mod
 function M.publish(e)
     if not e.model then return end
     e.model:markStartup()
     local payload = e.model:payload()
+    if M.pausedOnline(e) then payload.active = false end
+    payload.online = M.online ~= nil
     payload.schemaRev = e.schemaRev -- the client ignores values meant for an older schema (a reloaded mod)
     e.valuesRev = sv.sendTable(e.id, "values", "valuesRev", payload)
 end
@@ -145,6 +161,43 @@ local function tickEntry(e, full)
     end
 end
 
+-- the online guard switched (reason = the widget class, nil = no online screen): every mod gets its values again.
+-- Returns the names of the mods it pauses / resumes (those that are switched on).
+function M.setOnline(reason)
+    if (reason ~= nil) == (M.online ~= nil) then
+        M.online = reason or M.online
+        return {}
+    end
+    M.online = reason
+    local names = {}
+    for _, e in pairs(M.entries) do
+        if e.model then
+            if guarded(e) and e.model.state.active then names[#names + 1] = e.name end
+            M.publish(e)
+        end
+    end
+    table.sort(names)
+    return names
+end
+
+-- the hub option "Pause visual mods too" changed: while online, the onlineSafe mods pause / run at once.
+-- Returns the names of the switched-on onlineSafe mods that changed (empty when offline or unchanged).
+function M.setPauseAll(on)
+    on = on ~= false
+    if on == M.pauseAll then return {} end
+    M.pauseAll = on
+    local names = {}
+    if M.online == nil then return names end
+    for _, e in pairs(M.entries) do
+        if e.model and e.schema.onlineSafe == true then
+            if e.model.state.active then names[#names + 1] = e.name end
+            M.publish(e)
+        end
+    end
+    table.sort(names)
+    return names
+end
+
 -- every frame (game thread)
 function M.tick()
     M.frame = M.frame + 1
@@ -173,6 +226,7 @@ function M.stateOf(e)
     if e.error then return e.error == "needs a newer Mod Hub" and "update hub" or "error", "warn" end
     if e.stale then return "no response", "warn" end
     if not e.model then return "", "hint" end
+    if e.model.state.active and M.pausedOnline(e) then return "paused", "hint" end
     if e.model.state.active then return "on", "ok" end
     return "off", "hint"
 end

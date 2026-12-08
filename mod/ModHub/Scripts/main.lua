@@ -9,12 +9,17 @@ Randomizer, ...), for the Dragon Quest Monsters: The Withered World demo.
            right / A there, B back to the list, B in the list closes; LB / RB switch the tab. Needs the hub's pad
            reader dlls/main.dll (without it: the game's own focus navigation and the Close button)
 
+Online guard (mh/online.lua): while an online screen of the game is open (Online Hub, co-op, friend / ranked match,
+online opponents / shop) every mod gets "inactive" (the game's own values), ~10 s after the last one they run again.
+Mods that only change visuals (schema `onlineSafe = true`) pause too unless "Pause visual mods too" is off. Both are
+switchable on the hub's settings page.
+
 The mods stay separate UE4SS mods. They register their options with the hub through UE4SS shared variables
 (Scripts/modhub/client.lua, protocol in Scripts/mh/sv.lua) and get their values back; the hub draws the menu and
 stores every setting in settings/<ModId>.lua (its own in settings/ModHub.lua).
 ]]
 
-local VERSION = "1.1.0"
+local VERSION = "1.2.0"
 
 -- UE4SS puts the absolute Scripts path into package.path, but Lua can't open the game folder's full-width "４":
 -- relative paths (the working directory is Binaries/Win64) avoid that.
@@ -28,6 +33,7 @@ local registry = require("mh.registry")
 local menu = require("mh.menu")
 local battle = require("mh.battle")
 local pad = require("mh.pad")
+local online = require("mh.online")
 local valid = require("mh.ui").valid
 
 local function log(f, ...) print(string.format("[ModHub] " .. f .. "\n", ...)) end
@@ -71,6 +77,15 @@ local hubSchema = model.check({
           help = "Hold R1 and click the left stick to open and close this menu. In the menu (D-pad): A opens a " ..
               "mod's settings, B goes back to the list and closes the menu from there, LB / RB switch the tab. " ..
               "Off: the controller can't open the menu." },
+        { id = "online.guard", label = "Pause mods online", kind = "bool", default = true,
+          help = "While an online screen is open (Online Hub, co-op, friend or ranked match, online opponents, online " ..
+              "shop) the mods are paused and the game's own values are back; about 10 s after it closes they run " ..
+              "again. Mods are made for offline play: leave this on." },
+        { id = "online.visual", label = "Pause visual mods too", kind = "bool", default = true,
+          disabledBy = "online.guard", disabledIf = false,
+          help = "On: mods that only change the picture or show extra information (Graphics Settings Suite, Metal " ..
+              "Detector) pause online too, so the game runs fully unmodded. Off: those keep running online; mods " ..
+              "that change gameplay always pause." },
         { id = "menu.size", label = "Menu size", kind = "list", slider = true, default = 1.4, fmt = { "pct", scale = 100 },
           values = { 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0 },
           help = "How big the menu is drawn (it never gets bigger than the screen). Applies the next time the menu opens." },
@@ -79,7 +94,9 @@ local hubSchema = model.check({
 local HUB_FILE = modDir .. "settings/ModHub.lua"
 local HUB_HEADER = "-- Mod Hub's own settings, written by the in-game menu.\n" ..
     "-- [\"menu.key\"]: F1 ... F11, INS, HOME, END, PAGE_UP, PAGE_DOWN, PAUSE, NUM_ZERO ... NUM_NINE.\n" ..
-    "-- [\"pad.combo\"]: true = R1 + L3 on a controller opens the menu.\n"
+    "-- [\"pad.combo\"]: true = R1 + L3 on a controller opens the menu.\n" ..
+    "-- [\"online.guard\"]: true = mods pause while an online screen is open (recommended).\n" ..
+    "-- [\"online.visual\"]: true = visual-only mods pause online too; false = they keep running online.\n"
 local hubData = store.loadFile(HUB_FILE) or store.loadFile(modDir .. "ModHub.settings.lua")
 local hub = { id = "ModHub", isHub = true, name = "Mod Hub", version = VERSION, description = hubSchema.description,
     model = model.new(hubSchema, hubData) }
@@ -166,6 +183,32 @@ local function padPoll()
     pad.poll(pc, pc ~= nil)
 end
 
+-- the online guard: widget classes checked every few frames; a switch republishes every mod's values
+local function onlineTick()
+    local changed = registry.setPauseAll(hub.model:get("online.visual") ~= false)
+    if #changed > 0 then
+        log("online: visual mods %s (%s)", registry.pauseAll and "paused too" or "run again", table.concat(changed, ", "))
+    end
+    if hub.model:get("online.guard") == false then
+        if online.reset() then
+            registry.setOnline(nil)
+            log("online guard switched off: the mods run again")
+        end
+        return
+    end
+    if not online.tick() then return end
+    if online.paused() then
+        local names = registry.setOnline(online.reason())
+        log("online screen open (%s): mods paused, the game's own values are back (%s)", tostring(online.reason()),
+            #names > 0 and table.concat(names, ", ") or "no mod was switched on")
+        if #names > 0 then menu.notice("Online screen: mods paused (" .. table.concat(names, ", ") .. ").", 4) end
+    else
+        local names = registry.setOnline(nil)
+        log("no online screen for a while: the mods run again (%s)", #names > 0 and table.concat(names, ", ") or "none switched on")
+        if #names > 0 then menu.notice("Mods active again: " .. table.concat(names, ", ") .. ".", 3) end
+    end
+end
+
 -- after menu.tick (which closes on the combo while open), so one press doesn't close and open again
 local function padOpen()
     if menu.isOpen() or not menu.comboEnabled() or not pad.comboPressed() then return end
@@ -176,6 +219,7 @@ end
 local function tick()
     guarded("registry", registry.tick)
     guarded("battle check", battle.tick, menu.playerController)
+    guarded("online guard", onlineTick)
     guarded("controller", padPoll)
     guarded("menu", menu.tick)
     guarded("controller combo", padOpen)

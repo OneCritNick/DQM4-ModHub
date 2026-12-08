@@ -46,6 +46,7 @@ function M.check(s)
     s.name = type(s.name) == "string" and s.name or s.id
     s.version = s.version ~= nil and tostring(s.version) or ""
     s.description = type(s.description) == "string" and s.description or ""
+    s.onlineSafe = s.onlineSafe == true -- keeps running while an online screen is open (visual-only mods; mh/online.lua)
     if type(s.tabs) ~= "table" or #s.tabs == 0 then s.tabs = { "Options" } end
     if type(s.options) ~= "table" then return nil, "schema without options" end
     local tabs, ids = {}, {}

@@ -156,6 +156,17 @@ function U.sized(child, wd, h)
     return sb
 end
 
+-- a box that scales its child down (never up) when it doesn't fit the space it gets: a long value in a fixed-width
+-- field shrinks instead of running into the buttons beside it. Without a ScaleBox: the child itself.
+function U.shrinkToFit(child)
+    local ok, sb = pcall(U.construct, "ScaleBox")
+    if not ok then return child end
+    pcall(function() sb:SetStretch(2) end) -- EStretch::ScaleToFit
+    pcall(function() sb:SetStretchDirection(1) end) -- EStretchDirection::DownOnly
+    sb:SetContent(child)
+    return sb
+end
+
 function U.pad(slot, l, t, r, b)
     pcall(function() slot:SetPadding({ Left = l, Top = t, Right = r, Bottom = b }) end)
     return slot

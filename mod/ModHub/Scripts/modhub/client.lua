@@ -22,7 +22,7 @@ local M = {}
 
 local st = {
     schema = nil, byId = {}, frame = 0, registered = false,
-    values = {}, active = false, received = false, valuesRev = nil,
+    values = {}, active = false, online = false, received = false, valuesRev = nil,
     actionSeq = nil, apply = {}, action = {},
     outStatus = nil, outNotices = {}, hubWarned = false,
 }
@@ -50,8 +50,11 @@ function M.get(id)
     return v
 end
 
--- false until the hub sent values, and while the player switched the mod off
+-- false until the hub sent values, while the player switched the mod off, and while an online screen is open (the
+-- hub's online guard; schema `onlineSafe = true` keeps a visual-only mod running there)
 function M.isActive() return st.received and st.active end
+-- an online screen is open (the hub's online guard; informational: isActive() already says whether to run)
+function M.online() return st.online end
 function M.connected() return st.received end
 
 -- the line under the mod's title in the menu (e.g. the C++ core's state). level: "ok" | "info" | "warn"
@@ -79,6 +82,7 @@ local function receive(rev)
     local first = not st.received
     local values = type(t.values) == "table" and t.values or {}
     local active = t.active ~= false
+    st.online = t.online == true
     local changed = {}
     for id, v in pairs(values) do
         if st.values[id] ~= v then changed[#changed + 1] = id end

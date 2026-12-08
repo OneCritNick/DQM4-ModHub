@@ -1,4 +1,4 @@
-# Mod Hub 1.1.0
+# Mod Hub 1.2.0
 
 One in-game settings menu for every supporting mod of **DRAGON QUEST MONSTERS: The Withered World (PC)**:
 
@@ -14,7 +14,7 @@ Requires **UE4SS v4.0.0**. Please play offline while using mods.
 
 4. All done! If you choose the "mod-only" release package, continue to step 5 and 6.
 5. Go and [download UE4SS_v4.0.0.zip](https://github.com/UE4SS-RE/RE-UE4SS/releases/tag/v4.0.0).
-6. Drag the ue4ss folder from the ZIP in your game installtion folder "\DRAGON QUEST MONSTERS 4\DragonQuestMonsters4\Binaries\Win64" folder to fill the existing one. The ue4ss folder should already exist because of the Mod Hub, but it will be missing the actual UE4SS plugin loader that you are now installing.
+6. Drag the ue4ss folder from the ZIP in your game installation folder "\DRAGON QUEST MONSTERS 4\DragonQuestMonsters4\Binaries\Win64" folder to fill the existing one. The ue4ss folder should already exist because of the Mod Hub, but it will be missing the actual UE4SS plugin loader that you are now installing.
 
 ## For players
 Keyboard and mouse:
@@ -28,12 +28,32 @@ Controller
 |---|---|
 | R1 + L3 | open / close the menu |
 | D-pad up / down | move through the mod list, or through the open mod's settings |
-| A | open mod's settings; confirms seletions |
+| A | open mod's settings; confirms selections |
 | D-pad left / right | change values, switches tabs |
 | B | return to modlist, close the menu |
 | LB / RB | previous / next tab of the mod |
 
+### Mod Hub settings
 
+At the bottom of the mod list:
+
+| Setting | Default | |
+|---|---|---|
+| Menu key | F4 | the key that opens and closes the menu |
+| Controller: R1 + L3 | on | open / close the menu with the controller |
+| Pause mods online | on | the online guard (below) |
+| Pause visual mods too | on | the online guard also pauses mods that only change the picture or show extra information |
+| Menu size | 140% | how big the menu is drawn (never bigger than the screen) |
+
+### Online guard
+
+The mods are made for offline play. While an online screen of the game is open (the Online Hub, co-op, friend or
+ranked match, online opponents, the online shop), Mod Hub pauses the mods: each one puts the game's own values back,
+as if its **Mod active** box were unticked (your settings are kept). About 10 seconds after the last online screen
+closes they run again. A short message says when, and the mod list shows "paused". By default this includes mods
+that only change the picture or show extra information (Graphics Settings Suite, Metal Detector), so the game is fully
+unmodded online; switch off **Pause visual mods too** on the **Mod Hub settings** page to keep those running. The
+whole guard can be switched off there as well ("Pause mods online"); leave it on.
 
 ## For mod authors
 
@@ -66,7 +86,8 @@ LoopInGameThreadAfterFrames(1, function() hub.tick(); return false end)
 |---|---|
 | `register(schema)` | the options (sent on the first tick) |
 | `onApply(fn(values, active, changed, first))` | every change from the menu, and the first values (a few frames after start) |
-| `get(id)`, `isActive()`, `connected()` | current values; `isActive()` is false until the hub sent values and while the player switched the mod off |
+| `get(id)`, `isActive()`, `connected()` | current values; `isActive()` is false until the hub sent values, while the player switched the mod off and while an online screen is open (online guard) |
+| `online()` | an online screen is open (informational; `isActive()` already covers it) |
 | `status(text, level)` | a line under the mod's title (`"ok"` / `"info"` / `"warn"`), e.g. the state of a C++ part |
 | `notice(text, seconds)` | a short message on screen |
 | `onAction(fn(id))` | an `action` option's button was pressed |
@@ -78,21 +99,41 @@ slider plus a typed field), `seed` (typed whole number + random button; `max`), 
 `tab`, `label`, `help`, `default`; formats `fmt = { "mult" | "pct" | "signed" | "deg" | "num", game = <value>,
 zero = "off", scale = 100 }`, `names = { value = "text" }`. Optional: `global = true` (not part of presets),
 `disabledBy = <id>` + `disabledIf` + `disabledText` (shown in place of the controls while that option has that value),
-`startupOnly = true` (the menu shows "Restart the game to apply!" after a change). Lua functions in the schema are
-left out when it is sent (a mod may keep its own helpers there). Details: `mod/ModHub/Scripts/mh/model.lua`.
+`startupOnly = true` (the menu shows "Restart the game to apply!" after a change). Schema: `onlineSafe = true` (see below).
+Lua functions in the schema are left out when it is sent (a mod may keep its own helpers there). Details:
+`mod/ModHub/Scripts/mh/model.lua`.
+
+### Online guard
+
+Mod Hub pauses every mod while one of the game's online screens is open, so a mod needs no online code of its own:
+
+* While paused, the mod gets `onApply(values, false, ...)` and `isActive()` is false. Make **Mod active = off** put
+  everything back to the game's own values (tables, CVars, spawned actors, widgets); that is all the guard needs.
+  About 10 s after the last online screen closes, `onApply(values, true, ...)` arrives again.
+* The player's own **Mod active** switch is not touched; `online()` tells the two cases apart (for a log line or a
+  status text).
+* `onlineSafe = true` in the schema marks a mod that only changes the picture or shows information the game already
+  has on screen (e.g. Graphics Settings Suite, Metal Detector). Such a mod pauses too by default; it keeps running
+  online only when the player switches off **Pause visual mods too**. Never set it on a mod that changes gameplay,
+  rewards or what the opponent sees.
+* Detection: the online widget classes (the Online Hub `W_NetworkMenu_C` every 5 frames, co-op / friend match /
+  ranked / online opponents / online shop in turn), counted while visible and in the viewport. The Online Hub stays
+  open behind a ranked battle, so the mods stay paused through the whole match.
+* Mod Hub older than 1.2.0 has no guard: `type(hub.online) == "function"` checks for it.
 
 ## How it works
 
 Protocol v1 over UE4SS shared variables (`ModRef:SetSharedVariable` / `GetSharedVariable`; tables travel as Lua text,
 loaded in an empty environment). Only from the game thread; one type per name. A round trip takes
-1 frame; 20 KB strings are fine.
+1 frame; 20 KB strings are fine. Timing the player perceives (notices, the online guard's 10 s) is counted in
+seconds (`os.clock`), not frames: the game often runs well above 60 fps.
 
 | Variable | Writer | Content |
 |---|---|---|
 | `MH.protocol` | hub | 1 = hub running |
 | `MH.registry` | mods | `id;id;...` |
 | `MH.<id>.schema` / `schemaRev` | mod | the schema |
-| `MH.<id>.values` / `valuesRev` | hub | `{ active, values, schemaRev }`; a mod ignores values for an older schema (reload) |
+| `MH.<id>.values` / `valuesRev` | hub | `{ active, values, schemaRev, online }`; `active` is false while the online guard pauses the mod; a mod ignores values for an older schema (reload) |
 | `MH.<id>.status` / `statusRev` | mod | status line |
 | `MH.<id>.notice` / `noticeSeq` | mod | toast request |
 | `MH.<id>.action` / `actionSeq` | hub | action button pressed |
