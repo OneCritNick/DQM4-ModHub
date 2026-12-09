@@ -169,7 +169,7 @@ end
 local function buildPage(e)
     local p = { entry = e, group = U.newGroup(), opts = {}, tabs = {}, tabPages = {}, model = e.model, tabOrder = {} }
     p.box = U.construct("VerticalBox")
-    U.pad(ui.pageStack:AddChildToVerticalBox(p.box), 0, 0, 0, 8)
+    U.pad(ui.pageStack:AddChild(p.box), 0, 0, 0, 8)
     local title = U.text(e.name .. ((e.version ~= "") and (" " .. e.version) or ""), 21, "title")
     p.box:AddChildToVerticalBox(title.w)
     if e.description ~= "" then
@@ -244,11 +244,14 @@ local function buildPage(e)
     end
     local pageBorder = U.border("pageBackground", 6.0)
     U.pad(p.box:AddChildToVerticalBox(pageBorder), 0, 4, 0, 0)
-    local stack = U.construct("VerticalBox")
+    -- a WidgetSwitcher, not collapsed boxes: Slate (global invalidation) kept collapsed rows in its hit test, so
+    -- they took the clicks on parts of the buttons over them (research/modhub/README.md, Result 6)
+    local stack = U.construct("WidgetSwitcher")
     pageBorder:SetContent(stack)
+    p.tabStack = stack
     for _, name in ipairs(s.tabs) do
         local tp = U.construct("VerticalBox")
-        stack:AddChildToVerticalBox(tp)
+        stack:AddChild(tp)
         p.tabPages[name] = tp
     end
     for _, d in ipairs(s.options) do optionRow(p, d) end
@@ -346,7 +349,10 @@ local function refreshPage(p)
     for _, name in ipairs(s.tabs) do
         local open = m.state.tab == name
         if p.tabs[name] then U.setButtonColor(p.tabs[name], open and "tabActive" or "tabNormal") end
-        U.show(p, "__tab_" .. name, p.tabPages[name], open)
+        if open and p.__tab ~= name then
+            p.__tab = name
+            pcall(function() p.tabStack:SetActiveWidget(p.tabPages[name]) end)
+        end
     end
     for _, o in ipairs(p.opts) do
         local d = o.def
@@ -546,7 +552,7 @@ local function build(pc, scale, k)
 
     ui.pageScroll = U.construct("ScrollBox")
     U.fill(U.pad(body:AddChildToHorizontalBox(ui.pageScroll), GAP, 0, 0, 0))
-    ui.pageStack = U.construct("VerticalBox")
+    ui.pageStack = U.construct("WidgetSwitcher") -- only the shown page is in Slate's hit test (see buildPage)
     ui.pageScroll:AddChild(U.sized(ui.pageStack, PAGE_W, nil))
 
     -- help panel
@@ -640,7 +646,11 @@ function M.refresh()
         " closes the menu.")
     refreshList()
     local cur = currentPage()
-    for id, p in pairs(ui.pages) do U.show(p, "__visible", p.box, p == cur) end
+    U.show(ui, "__pagesShown", ui.pageStack, cur ~= nil)
+    if cur and ui.__page ~= cur then
+        ui.__page = cur
+        pcall(function() ui.pageStack:SetActiveWidget(cur.box) end)
+    end
     if cur then refreshPage(cur) end
     local e = entryOf(st.selected)
     U.setEnabled(ui.reset, e ~= nil and e.model ~= nil and not e.isHub and e.model.state.active)

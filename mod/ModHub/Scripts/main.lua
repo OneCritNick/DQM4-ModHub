@@ -19,7 +19,7 @@ The mods stay separate UE4SS mods. They register their options with the hub thro
 stores every setting in settings/<ModId>.lua (its own in settings/ModHub.lua).
 ]]
 
-local VERSION = "1.3.1"
+local VERSION = "1.3.2"
 
 -- UE4SS puts the absolute Scripts path into package.path, but Lua can't open the game folder's full-width "４":
 -- relative paths (the working directory is Binaries/Win64) avoid that.

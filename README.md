@@ -1,4 +1,4 @@
-# Mod Hub 1.3.1
+# Mod Hub 1.3.2
 
 One in-game settings menu for every supporting mod of **DRAGON QUEST MONSTERS: The Withered World (PC)**:
 
