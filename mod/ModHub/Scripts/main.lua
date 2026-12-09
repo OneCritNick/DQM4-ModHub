@@ -19,7 +19,7 @@ The mods stay separate UE4SS mods. They register their options with the hub thro
 stores every setting in settings/<ModId>.lua (its own in settings/ModHub.lua).
 ]]
 
-local VERSION = "1.2.0"
+local VERSION = "1.3.0"
 
 -- UE4SS puts the absolute Scripts path into package.path, but Lua can't open the game folder's full-width "４":
 -- relative paths (the working directory is Binaries/Win64) avoid that.
@@ -150,6 +150,15 @@ for _, k in ipairs(available) do
         end)
     end)
 end
+-- diagnostics: Ctrl+F9 while the menu is open logs what is under the mouse (research: tab buttons not clickable)
+pcall(function()
+    RegisterKeyBind(Key.F9, { ModifierKey.CONTROL }, function()
+        ExecuteInGameThread(function()
+            local ok, err = pcall(menu.debugHover)
+            if not ok then log("hover dump error: %s", tostring(err)) end
+        end)
+    end)
+end)
 RegisterKeyBind(Key.ESCAPE, function()
     ExecuteInGameThread(function()
         if not menu.isOpen() then return end

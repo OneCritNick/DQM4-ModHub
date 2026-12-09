@@ -1623,4 +1623,96 @@ function M.tick()
     end
 end
 
+-- ---------------------------------------------------------------- diagnostics (Ctrl+F9 while the menu is open)
+
+-- Research (tab buttons sometimes not clickable, or only their lower half, 2026-12-09): logs what is under the mouse.
+-- Slate marks every widget on the hit path as hovered, so the deepest hovered widget of the menu is what takes the
+-- click; any other hovered widget of the game (a HUD widget above the menu) is listed too.
+local VIS_NAMES = { [0] = "Visible", [1] = "Collapsed", [2] = "Hidden", [3] = "HitTestInvisible", [4] = "SelfHitTestInvisible" }
+local function addrOf(w)
+    local ok, a = pcall(function() return w:GetAddress() end)
+    return ok and a or nil
+end
+local function classOf(w)
+    local ok, c = pcall(function() return w:GetClass():GetFName():ToString() end)
+    return ok and c or "?"
+end
+local function visOf(w)
+    local ok, v = pcall(function() return w:GetVisibility() end)
+    return ok and (VIS_NAMES[v] or tostring(v)) or "?"
+end
+
+function M.debugHover()
+    if not (st.open and ui and valid(ui.widget)) then
+        log("hover dump: open the menu first, point at the spot, then press Ctrl+F9")
+        return
+    end
+    local known = {}
+    local function name(w, text) local a = addrOf(w); if a then known[a] = text end end
+    for id, p in pairs(ui.pages) do
+        for tab, b in pairs(p.tabs or {}) do
+            name(b.w, string.format("%s: tab button '%s'", id, tab))
+            if b.box then name(b.box, string.format("%s: tab button '%s' (SizeBox)", id, tab)) end
+        end
+        for i, r in ipairs((p.group and p.group.rows) or {}) do
+            name(r.border, string.format("%s: row %d%s", id, i, r.help and (" [" .. r.help:sub(1, 30) .. "]") or ""))
+        end
+        if p.box then name(p.box, id .. ": page") end
+        if p.status then name(p.status.w, id .. ": status line") end
+        if p.presetNote then name(p.presetNote.w, id .. ": preset note") end
+    end
+    if ui.pageScroll then name(ui.pageScroll, "page ScrollBox") end
+    if ui.listScroll then name(ui.listScroll, "mod list ScrollBox") end
+
+    local pc = st.pc
+    local okM, mp = pcall(function()
+        local lib = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
+        local v = lib:GetMousePositionOnViewport(pc)
+        return string.format("%.0f, %.0f", v.X, v.Y)
+    end)
+    local okS, so = pcall(function() return ui.pageScroll:GetScrollOffset() end)
+    log("hover dump: mouse %s (viewport, logical px), menu Z %d, page scrolled %s, selected %s, tab %s",
+        okM and mp or "?", WIDGET_Z, (okS and type(so) == "number") and string.format("%.0f", so) or "?", tostring(st.selected),
+        tostring((entryOf(st.selected) and entryOf(st.selected).model and entryOf(st.selected).model.state.tab) or "-"))
+
+    -- the menu's own tree: every hovered widget, outermost first (the last line takes the click)
+    local count, hovered = 0, 0
+    local function walk(w, depth, path)
+        if depth > 60 or not valid(w) then return end
+        count = count + 1
+        if isTrue(function() return w:IsHovered() end) then
+            hovered = hovered + 1
+            local k = known[addrOf(w)]
+            log("  menu %s %s (%s)%s", path, classOf(w), visOf(w), k and (" = " .. k) or "")
+        end
+        local okN, n = pcall(function() return w:GetChildrenCount() end)
+        if okN and type(n) == "number" then
+            for i = 0, n - 1 do
+                local okC, c = pcall(function() return w:GetChildAt(i) end)
+                if okC and c then walk(c, depth + 1, path .. "/" .. i) end
+            end
+        end
+    end
+    local okR, root = pcall(function() return ui.tree.RootWidget end)
+    if okR and root then walk(root, 0, "r") end
+    log("  menu: %d widgets walked, %d hovered%s", count, hovered,
+        hovered == 0 and " (nothing of the menu is under the mouse: something else takes it)" or "")
+
+    -- every other user widget under the mouse (the game's HUD, other mods)
+    local mine = addrOf(ui.widget)
+    local okA, all = pcall(FindAllOf, "UserWidget")
+    local others = 0
+    if okA and type(all) == "table" then
+        for _, w in ipairs(all) do
+            if valid(w) and addrOf(w) ~= mine and isTrue(function() return w:IsHovered() end) then
+                others = others + 1
+                local okF, full = pcall(function() return w:GetFullName() end)
+                log("  other: %s (%s, in viewport %s)", okF and tostring(full):sub(1, 160) or classOf(w), visOf(w),
+                    tostring(isTrue(function() return w:IsInViewport() end)))
+            end
+        end
+    end
+    log("  other widgets hovered: %d (of %d user widgets)", others, okA and type(all) == "table" and #all or -1)
+end
+
 return M

@@ -8,7 +8,11 @@
 --   seed    typed whole number + a random button              max (default 999999999), button (default "New seed")
 --   action  a button; pressing it sends an action to the mod  button = "text"
 -- Every option: id, label, help, tab, fmt / names (mh/format.lua). Optional: global = true (not part of presets,
--- never "(modified)"), disabledBy = <id> + disabledIf (default true) + disabledText, startupOnly = true (the game reads
+-- never "(modified)"), disabledBy = <id> + disabledIf (default true) + disabledText, or disabledBy = a list of
+-- conditions (1.3.0; the first one that holds greys the option out and gives its text):
+--   { by = <id>, is = <value> (default true), text = "..." }
+--   { all = { { by = <id>, is = <value> }, ... }, text = "..." }   (holds when every part holds)
+-- (an older hub ignores the list form: the option is never greyed out there), startupOnly = true (the game reads
 -- it at startup: the menu shows "Restart the game to apply!" after a change), input = { decimals = bool } (range).
 -- Conventions (from the first three mods): presets plus Custom 1-3 (always listed, the defaults until saved);
 -- changing an option after picking a preset shows "(modified)"; Reset puts every non-global option back to its
@@ -81,9 +85,32 @@ function M.check(s)
             d.global = true
         end
     end
+    -- grey-out conditions -> d.disabledWhen = { { parts = { { by, is }, ... }, text }, ... } (unknown ids dropped)
+    local function part(by, is)
+        if type(by) ~= "string" or not ids[by] then return nil end
+        if is == nil then is = true end
+        return { by = by, is = is }
+    end
     for _, d in ipairs(s.options) do
-        if d.disabledBy ~= nil and not ids[d.disabledBy] then d.disabledBy = nil end
-        if d.disabledBy ~= nil and d.disabledIf == nil then d.disabledIf = true end
+        local conds = {}
+        if type(d.disabledBy) == "string" then
+            local p = part(d.disabledBy, d.disabledIf)
+            if p and p.by ~= d.id then conds[1] = { parts = { p }, text = d.disabledText } end
+        elseif type(d.disabledBy) == "table" then
+            for _, c in ipairs(d.disabledBy) do
+                if type(c) == "table" then
+                    local parts, bad = {}, false
+                    for _, x in ipairs(type(c.all) == "table" and c.all or { c }) do
+                        local p = type(x) == "table" and part(x.by, x.is)
+                        if p and p.by ~= d.id then parts[#parts + 1] = p else bad = true end
+                    end
+                    if #parts > 0 and not bad then
+                        conds[#conds + 1] = { parts = parts, text = type(c.text) == "string" and c.text or nil }
+                    end
+                end
+            end
+        end
+        d.disabledWhen = #conds > 0 and conds or nil
     end
     if type(s.presets) ~= "table" or #s.presets == 0 then s.presets = { { name = "Default", values = {} } } end
     local presets = {}
@@ -333,14 +360,20 @@ end
 
 -- ---------------------------------------------------------------- dependencies and notes
 
--- true + reason while the option is overridden by its disabledBy option ("not used: ... is on")
+-- true + reason while the option is overridden by one of its disabledBy conditions ("not used: ... is on")
 function Model:isDisabled(id)
     local d = self.byId[id]
-    if not (d and d.disabledBy) then return false end
-    if not same(self:get(d.disabledBy), d.disabledIf) then return false end
-    if d.disabledText then return true, d.disabledText end
-    local by = self.byId[d.disabledBy]
-    return true, string.format("not used: %s is %s", by.label, self:display(by.id, d.disabledIf))
+    for _, c in ipairs(d and d.disabledWhen or {}) do
+        local holds = true
+        for _, p in ipairs(c.parts) do holds = holds and same(self:get(p.by), p.is) end
+        if holds then
+            if c.text then return true, c.text end
+            local t = {}
+            for i, p in ipairs(c.parts) do t[i] = string.format("%s is %s", self.byId[p.by].label, self:display(p.by, p.is)) end
+            return true, "not used: " .. table.concat(t, " and ")
+        end
+    end
+    return false
 end
 
 -- remembers what the mod got first (at game start): startupOnly options show the note after a change

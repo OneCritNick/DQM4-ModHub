@@ -1,4 +1,4 @@
-# Mod Hub 1.2.0
+# Mod Hub 1.3.0
 
 One in-game settings menu for every supporting mod of **DRAGON QUEST MONSTERS: The Withered World (PC)**:
 
@@ -22,6 +22,7 @@ Keyboard and mouse:
 |---|---|
 | F4 | Open / close the menu (changeable: **Mod Hub settings** at the bottom of the mod list) |
 | Escape | Leave a text field (first press), close the menu |
+| Ctrl + F9 | with the menu open: writes what is under the mouse to `ue4ss\UE4SS.log` (for bug reports about buttons that don't react) |
 
 Controller
 | Key | Action |
@@ -99,6 +100,9 @@ slider plus a typed field), `seed` (typed whole number + random button; `max`), 
 `tab`, `label`, `help`, `default`; formats `fmt = { "mult" | "pct" | "signed" | "deg" | "num", game = <value>,
 zero = "off", scale = 100 }`, `names = { value = "text" }`. Optional: `global = true` (not part of presets),
 `disabledBy = <id>` + `disabledIf` + `disabledText` (shown in place of the controls while that option has that value),
+or (1.3.0) `disabledBy` = a list of conditions, the first that holds greys the option out: `{ by = <id>, is = <value>,
+text = "..." }` or `{ all = { { by = <id>, is = <value> }, ... }, text = "..." }` (every part must hold; `is` defaults
+to true, without `text` the menu writes "not used: A is x and B is y"). An older hub ignores the list form,
 `startupOnly = true` (the menu shows "Restart the game to apply!" after a change). Schema: `onlineSafe = true` (see below).
 Lua functions in the schema are left out when it is sent (a mod may keep its own helpers there). Details:
 `mod/ModHub/Scripts/mh/model.lua`.
