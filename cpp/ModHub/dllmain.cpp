@@ -11,6 +11,10 @@
 //                 0x10000-0x80000 left stick pushed up/down/left/right, past half way)
 //     connected  true if any XInput pad is connected (Steam Input / the Steam Deck show up as XInput pads)
 //     foreground true if the game window is the foreground window
+//   MH_SaveSlots() -> count
+//     count      how many save slots (default_slot.sav) exist in %LOCALAPPDATA%\SquareEnix\DRAGON QUEST MONSTERS*\Steam\*//                (full game and demo). The title screen's "Delete My Data" removes the slot; afterwards the game's
+//                mouse handling is broken until a restart, so the hub blocks its menu (research/modhub/README.md).
+//                Read with the wide Windows API: Lua's io can't open the full-width digit in these paths.
 
 #include <Mod/CppUserModBase.hpp>
 #include <DynamicOutput/DynamicOutput.hpp>
@@ -97,9 +101,46 @@ namespace
         return 3;
     }
 
+    // calls fn(full path, attributes) for each match of a wildcard pattern
+    template <typename Fn>
+    void each_match(const std::wstring& pattern, Fn fn)
+    {
+        WIN32_FIND_DATAW d{};
+        HANDLE h = FindFirstFileW(pattern.c_str(), &d);
+        if (h == INVALID_HANDLE_VALUE) return;
+        std::wstring dir = pattern.substr(0, pattern.find_last_of(L'\\') + 1);
+        do
+        {
+            if (wcscmp(d.cFileName, L".") == 0 || wcscmp(d.cFileName, L"..") == 0) continue;
+            fn(dir + d.cFileName, d.dwFileAttributes);
+        } while (FindNextFileW(h, &d));
+        FindClose(h);
+    }
+
+    int lua_save_slots(const LuaMadeSimple::Lua& lua)
+    {
+        wchar_t base[MAX_PATH]{};
+        DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
+        long long count = 0;
+        if (n > 0 && n < MAX_PATH)
+        {
+            each_match(std::wstring(base) + L"\\SquareEnix\\DRAGON QUEST MONSTERS*", [&](const std::wstring& game, DWORD a) {
+                if (!(a & FILE_ATTRIBUTE_DIRECTORY)) return;
+                each_match(game + L"\\Steam\\*", [&](const std::wstring& user, DWORD b) {
+                    if (!(b & FILE_ATTRIBUTE_DIRECTORY)) return;
+                    DWORD f = GetFileAttributesW((user + L"\\default_slot.sav").c_str());
+                    if (f != INVALID_FILE_ATTRIBUTES && !(f & FILE_ATTRIBUTE_DIRECTORY)) count++;
+                });
+            });
+        }
+        lua.set_integer(count);
+        return 1;
+    }
+
     void register_all(const LuaMadeSimple::Lua& lua)
     {
         lua.register_function("MH_Pad", &lua_pad);
+        lua.register_function("MH_SaveSlots", &lua_save_slots);
     }
 }
 
@@ -109,11 +150,11 @@ public:
     ModHubPad() : CppUserModBase()
     {
         ModName = STR("ModHub");
-        ModVersion = STR("1");
+        ModVersion = STR("2");
         ModDescription = STR("Mod Hub: controller reader (XInput) for the hub's menu; the hub itself is the Lua script of this mod");
         ModAuthors = STR("");
         load_xinput();
-        log(g_getState ? std::wstring(L"pad reader v1 loaded (") + g_dllName + L")" : std::wstring(L"pad reader: no XInput DLL found, B won't close the menu"));
+        log(g_getState ? std::wstring(L"pad reader v2 loaded (") + g_dllName + L")" : std::wstring(L"pad reader: no XInput DLL found, B won't close the menu"));
     }
 
     auto on_lua_start(LuaMadeSimple::Lua& lua, LuaMadeSimple::Lua& main_lua, LuaMadeSimple::Lua& async_lua,

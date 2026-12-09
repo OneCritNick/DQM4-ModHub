@@ -1,4 +1,4 @@
-# Mod Hub 1.3.0
+# Mod Hub 1.3.1
 
 One in-game settings menu for every supporting mod of **DRAGON QUEST MONSTERS: The Withered World (PC)**:
 
@@ -45,6 +45,12 @@ At the bottom of the mod list:
 | Pause mods online | on | the online guard (below) |
 | Pause visual mods too | on | the online guard also pauses mods that only change the picture or show extra information |
 | Menu size | 140% | how big the menu is drawn (never bigger than the screen) |
+
+### After "Delete My Data"
+
+Deleting your save data in the title screen's options leaves the game unable to handle the mouse until it is
+restarted, so the menu couldn't be clicked any more. Mod Hub notices the delete, closes its menu and shows a notice
+in the top left instead: close the game and start it again to use Mod Hub again. The mods themselves keep running.
 
 ### Online guard
 
@@ -148,7 +154,7 @@ seconds (`os.clock`), not frames: the game often runs well above 60 fps.
 | Path | |
 |---|---|
 | `mod/ModHub/` | the mod as installed in `ue4ss/Mods/ModHub/`: `Scripts/main.lua`, `Scripts/mh/` (menu, settings, protocol), `Scripts/modhub/client.lua` (the client library mods load) |
-| `cpp/ModHub/` | source of `dlls/main.dll`: a small UE4SS C++ mod that reads the controller through XInput (`MH_Pad()`), so B / LB / RB work while the menu has the input. Built against [RE-UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) v4.0.0 like any UE4SS C++ mod |
+| `cpp/ModHub/` | source of `dlls/main.dll`: a small UE4SS C++ mod that reads the controller through XInput (`MH_Pad()`), so B / LB / RB work while the menu has the input, and counts the game's save slots (`MH_SaveSlots()`, for the "Delete My Data" notice). Built against [RE-UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) v4.0.0 like any UE4SS C++ mod |
 
 Not affiliated with Square Enix.
 The Mod Hub was coded using AI.

@@ -19,7 +19,7 @@ The mods stay separate UE4SS mods. They register their options with the hub thro
 stores every setting in settings/<ModId>.lua (its own in settings/ModHub.lua).
 ]]
 
-local VERSION = "1.3.0"
+local VERSION = "1.3.1"
 
 -- UE4SS puts the absolute Scripts path into package.path, but Lua can't open the game folder's full-width "４":
 -- relative paths (the working directory is Binaries/Win64) avoid that.
@@ -34,6 +34,7 @@ local menu = require("mh.menu")
 local battle = require("mh.battle")
 local pad = require("mh.pad")
 local online = require("mh.online")
+local savewatch = require("mh.savewatch")
 local valid = require("mh.ui").valid
 
 local function log(f, ...) print(string.format("[ModHub] " .. f .. "\n", ...)) end
@@ -225,6 +226,16 @@ local function padOpen()
     menu.open(true)
 end
 
+-- "Delete My Data" breaks the game's mouse input until a restart (mh/savewatch.lua): close and block the menu
+local DELETED_TEXT = "Mod Hub: the game data was deleted.\nPlease close the game and start it again to use Mod Hub again."
+local function saveWatchTick()
+    if not savewatch.tick(menu.timer) then return end
+    log("save data deleted (%s): the menu is blocked until the game is restarted", tostring(savewatch.why))
+    if menu.isOpen() then menu.close() end
+    menu.blocked = DELETED_TEXT
+    menu.notice(DELETED_TEXT, 20, true)
+end
+
 local function tick()
     guarded("registry", registry.tick)
     guarded("battle check", battle.tick, menu.playerController)
@@ -233,6 +244,7 @@ local function tick()
     guarded("menu", menu.tick)
     guarded("controller combo", padOpen)
     guarded("notice", menu.tickNotice)
+    guarded("save watch", saveWatchTick)
     if hubSaveAt then
         hubSaveAt = hubSaveAt - 1
         if hubSaveAt <= 0 then
@@ -241,6 +253,8 @@ local function tick()
         end
     end
 end
+
+pcall(savewatch.install)
 
 if EngineTickAvailable then
     LoopInGameThreadAfterFrames(1, function() tick(); return false end)

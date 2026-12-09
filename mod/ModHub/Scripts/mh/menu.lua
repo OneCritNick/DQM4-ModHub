@@ -498,6 +498,9 @@ local function build(pc, scale, k)
     local slot = canvas:AddChildToCanvas(placed)
     slot:SetAutoSize(true)
     slot:SetPosition({ X = math.floor((M.lw - WIN_W * k) / 2), Y = math.floor((M.lh - WIN_H * k) / 2) })
+    -- for the mouse check in keepAlive: the window on screen (viewport, logical px)
+    ui.canvas = canvas
+    ui.rect = { x = math.floor((M.lw - WIN_W * k) / 2), y = math.floor((M.lh - WIN_H * k) / 2), w = WIN_W * k, h = WIN_H * k }
     if not okS then
         -- no ScaleBox: scale the window as a render transform (layout unscaled, drawn and hit-tested scaled)
         pcall(function() frame:SetRenderTransformPivot({ X = 0.0, Y = 0.0 }) end)
@@ -686,7 +689,8 @@ local function buildToast(pc)
     return { widget = w, text = t, hideAt = nil }
 end
 
-function M.notice(msg, seconds)
+-- big = the warning look (larger text, warning colour), for messages the player must not miss
+function M.notice(msg, seconds, big)
     local pc = M.playerController()
     log("notice: %s", msg)
     if not pc then return end
@@ -699,6 +703,15 @@ function M.notice(msg, seconds)
         toast = res
     end
     U.setText(toast.text, msg)
+    if (big == true) ~= (toast.big == true) then
+        toast.big = big == true
+        U.setColor(toast.text, toast.big and "warn" or "value")
+        pcall(function()
+            local f = toast.text.w.Font
+            f.Size = toast.big and 26 or 16
+            toast.text.w:SetFont(f)
+        end)
+    end
     pcall(function() toast.widget:SetVisibility(U.HIT_TEST_INVISIBLE) end)
     toast.hideAt = M.timer() + (seconds or 3) -- seconds, not frames (the game may run at 140 fps)
 end
@@ -778,7 +791,14 @@ local function menuSize(lw, lh)
 end
 
 -- byPad: opened with the controller combo (the first control gets the focus)
+-- set by main.lua after "Delete My Data": the menu doesn't open, the text is shown instead
+M.blocked = nil
+
 function M.open(byPad)
+    if M.blocked then
+        M.notice(M.blocked, 12, true)
+        return
+    end
     if M.inBattle() then
         M.notice("Mod Hub: the menu can't be opened during a battle.", 3)
         return
@@ -815,7 +835,7 @@ function M.open(byPad)
         pcall(function() ui.widget:AddToViewport(WIDGET_Z) end)
     end
     pcall(function() ui.widget:SetVisibility(U.VISIBLE) end)
-    st.open, st.pc = true, pc
+    st.open, st.pc, st.lostChecks = true, pc, 0
     M.refresh()
     for _, g in ipairs({ ui.root, (ui.pages[st.selected] or {}).group }) do
         for _, b in ipairs(g.buttons or {}) do b.pressed = false end
@@ -944,6 +964,36 @@ function M.toggle()
     if st.open then M.close() else M.open() end
 end
 
+-- true while the mouse is over the window but nothing of the menu is hovered: the game took the input away after
+-- the menu opened (seen 2026-12-09 at the title screen after deleting the save data: the game's collapsed
+-- W_Dialog_01_C kept the hover, every click went nowhere). Slate marks the whole hit path as hovered, so the root
+-- canvas is hovered whenever the mouse is over any part of the window.
+local function mouseLost()
+    if not (ui and ui.rect and valid(ui.canvas) and valid(st.pc)) then return false end
+    local wll = U.obj("/Script/UMG.Default__WidgetLayoutLibrary")
+    local ok, x, y = pcall(function()
+        local v = wll:GetMousePositionOnViewport(st.pc)
+        return v.X, v.Y
+    end)
+    if not (ok and type(x) == "number" and type(y) == "number") then return false end
+    local r = ui.rect
+    if x < r.x + 4 or y < r.y + 4 or x > r.x + r.w - 4 or y > r.y + r.h - 4 then return false end
+    return not U.isTrue(function() return ui.canvas:IsHovered() end)
+end
+
+-- the mouse check, every 30 frames while open: logs once per episode when the mouse stops reaching the menu
+-- (nothing a mod can call brings it back: research/modhub/README.md; after "Delete My Data" the hub blocks the menu)
+local function checkMouse()
+    if not mouseLost() then
+        st.lostChecks = 0
+        return
+    end
+    st.lostChecks = (st.lostChecks or 0) + 1
+    if st.lostChecks == 2 then
+        log("menu: the mouse doesn't reach the menu (the game took the mouse input; a restart fixes it, the controller works)")
+    end
+end
+
 -- while open, every 30 frames: after a map change the widget may be off the viewport or gone, and the player
 -- controller may be new (its input mode is "game" again)
 local function keepAlive()
@@ -961,6 +1011,7 @@ local function keepAlive()
     elseif valid(st.pc) then
         local okC, shown = pcall(function() return st.pc.bShowMouseCursor end)
         if okC and shown == false then pcall(function() st.pc.bShowMouseCursor = true end) end
+        checkMouse()
     end
 end
 
@@ -1697,6 +1748,46 @@ function M.debugHover()
     if okR and root then walk(root, 0, "r") end
     log("  menu: %d widgets walked, %d hovered%s", count, hovered,
         hovered == 0 and " (nothing of the menu is under the mouse: something else takes it)" or "")
+    log("  mouse lost (over the window, menu not hovered): %s, menu focus: %s / descendants %s, cursor shown %s",
+        tostring(mouseLost()), tostring(isTrue(function() return ui.widget:HasKeyboardFocus() end)),
+        tostring(isTrue(function() return ui.widget:HasFocusedDescendants() end)),
+        tostring(isTrue(function() return st.pc.bShowMouseCursor end)))
+
+    -- inside a hovered game widget: every descendant that is hovered, holds the mouse capture or has the keyboard focus
+    -- (with a mouse capture Slate keeps only the captor's path hovered: the captor is the deepest hovered widget)
+    local function nameOf(w)
+        local ok, n = pcall(function() return w:GetFName():ToString() end)
+        return ok and n or "?"
+    end
+    local function inside(top)
+        local seen = 0
+        local function walkIn(w, depth, path)
+            if depth > 40 or seen > 400 or not valid(w) then return end
+            seen = seen + 1
+            local hov = isTrue(function() return w:IsHovered() end)
+            local cap = isTrue(function() return w:HasMouseCapture() end)
+            local foc = isTrue(function() return w:HasKeyboardFocus() end)
+            if depth > 0 and (hov or cap or foc) then
+                log("    %s %s %s (%s, enabled %s)%s%s%s", path, classOf(w), nameOf(w), visOf(w),
+                    tostring(isTrue(function() return w:GetIsEnabled() end)), hov and " hovered" or "",
+                    cap and " MOUSE CAPTURE" or "", foc and " keyboard focus" or "")
+            end
+            local okT, tree = pcall(function() return w.WidgetTree end)
+            if okT and valid(tree) then
+                local okR, r = pcall(function() return tree.RootWidget end)
+                if okR and valid(r) then walkIn(r, depth + 1, path .. "/t") end
+            end
+            local okN, n = pcall(function() return w:GetChildrenCount() end)
+            if okN and type(n) == "number" then
+                for i = 0, n - 1 do
+                    local okC, c = pcall(function() return w:GetChildAt(i) end)
+                    if okC and c then walkIn(c, depth + 1, path .. "/" .. i) end
+                end
+            end
+        end
+        walkIn(top, 0, "d")
+        log("    (%d widgets inside walked)", seen)
+    end
 
     -- every other user widget under the mouse (the game's HUD, other mods)
     local mine = addrOf(ui.widget)
@@ -1707,12 +1798,31 @@ function M.debugHover()
             if valid(w) and addrOf(w) ~= mine and isTrue(function() return w:IsHovered() end) then
                 others = others + 1
                 local okF, full = pcall(function() return w:GetFullName() end)
-                log("  other: %s (%s, in viewport %s)", okF and tostring(full):sub(1, 160) or classOf(w), visOf(w),
-                    tostring(isTrue(function() return w:IsInViewport() end)))
+                log("  other: %s (%s, in viewport %s, mouse capture %s)", okF and tostring(full):sub(1, 160) or classOf(w),
+                    visOf(w), tostring(isTrue(function() return w:IsInViewport() end)),
+                    tostring(isTrue(function() return w:HasMouseCapture() end)))
+                inside(w)
             end
         end
     end
     log("  other widgets hovered: %d (of %d user widgets)", others, okA and type(all) == "table" and #all or -1)
+    -- any user widget (not the menu) holding the mouse capture or the keyboard focus itself
+    local holders = 0
+    if okA and type(all) == "table" then
+        for _, w in ipairs(all) do
+            if holders < 10 and valid(w) and addrOf(w) ~= mine then
+                local cap = isTrue(function() return w:HasMouseCapture() end)
+                local foc = isTrue(function() return w:HasKeyboardFocus() end)
+                if cap or foc then
+                    holders = holders + 1
+                    local okF, full = pcall(function() return w:GetFullName() end)
+                    log("  holder: %s (%s)%s%s", okF and tostring(full):sub(1, 160) or classOf(w), visOf(w),
+                        cap and " MOUSE CAPTURE" or "", foc and " keyboard focus" or "")
+                end
+            end
+        end
+    end
+    log("  user widgets with the mouse capture or keyboard focus: %d", holders)
 end
 
 return M
